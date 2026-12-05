@@ -1,4 +1,4 @@
--- ShinaBratokArsenal v2.1 by good [2026]
+-- ShinaBratokArsenal v2.2 by good [2026]
 -- Aimbot + FOV Mode + ESP + Inf Ammo + No Recoil + Team Check + Wall Check
 
 local Players = game:GetService("Players")
@@ -45,7 +45,6 @@ statusLabel.Font = Enum.Font.Gotham
 statusLabel.TextSize = 10
 statusLabel.Parent = frame
 
--- Функция кнопок
 local function createToggle(yPos, text, color, callback)
     local btn = Instance.new("TextButton")
     btn.Size = UDim2.new(1, -10, 0, 30)
@@ -70,7 +69,6 @@ local function createToggle(yPos, text, color, callback)
     return btn
 end
 
--- Флаги
 local aimbotActive = false
 local fovModeActive = false
 local espActive = false
@@ -79,10 +77,8 @@ local noRecoilActive = false
 local teamCheckActive = true
 local wallCheckActive = true
 
--- FOV settings
-local FOV_RADIUS = 180 -- pixels from mouse / crosshair
+local FOV_RADIUS = 180
 
--- Кнопки
 createToggle(60, "🎯 AIMBOT", Color3.fromRGB(255, 100, 0), function(s) aimbotActive = s end)
 createToggle(95, "🌀 FOV MODE", Color3.fromRGB(180, 80, 255), function(s) fovModeActive = s end)
 createToggle(130, "🛡️ TEAM CHECK", Color3.fromRGB(0, 200, 255), function(s) teamCheckActive = s end)
@@ -91,15 +87,47 @@ createToggle(200, "👁️ ESP", Color3.fromRGB(0, 150, 255), function(s) espAct
 createToggle(235, "∞ INF AMMO", Color3.fromRGB(255, 200, 0), function(s) infAmmoActive = s end)
 createToggle(270, "🔫 NO RECOIL", Color3.fromRGB(0, 200, 100), function(s) noRecoilActive = s end)
 
--- ==================== FOV CIRCLE ====================
-local fovCircle = Drawing.new("Circle")
-fovCircle.Thickness = 1.5
-fovCircle.NumSides = 64
-fovCircle.Radius = FOV_RADIUS
-fovCircle.Filled = false
-fovCircle.Color = Color3.fromRGB(255, 100, 0)
-fovCircle.Transparency = 0.6
-fovCircle.Visible = false
+-- ==================== FOV CIRCLE (safe) ====================
+local fovCircle = nil
+local useDrawing = false
+
+pcall(function()
+    fovCircle = Drawing.new("Circle")
+    fovCircle.Thickness = 1.5
+    fovCircle.NumSides = 64
+    fovCircle.Radius = FOV_RADIUS
+    fovCircle.Filled = false
+    fovCircle.Color = Color3.fromRGB(255, 100, 0)
+    fovCircle.Transparency = 0.6
+    fovCircle.Visible = false
+    useDrawing = true
+end)
+
+-- Fallback ScreenGui circle if Drawing is missing
+local fovGui, fovFrame
+if not useDrawing then
+    fovGui = Instance.new("ScreenGui")
+    fovGui.Name = "FOVCircle"
+    fovGui.Parent = game.CoreGui
+    fovGui.IgnoreGuiInset = true
+
+    fovFrame = Instance.new("Frame")
+    fovFrame.Size = UDim2.new(0, FOV_RADIUS * 2, 0, FOV_RADIUS * 2)
+    fovFrame.AnchorPoint = Vector2.new(0.5, 0.5)
+    fovFrame.BackgroundTransparency = 1
+    fovFrame.Visible = false
+    fovFrame.Parent = fovGui
+
+    local stroke = Instance.new("UIStroke")
+    stroke.Color = Color3.fromRGB(255, 100, 0)
+    stroke.Thickness = 1.5
+    stroke.Transparency = 0.4
+    stroke.Parent = fovFrame
+
+    local corner = Instance.new("UICorner")
+    corner.CornerRadius = UDim.new(1, 0)
+    corner.Parent = fovFrame
+end
 
 -- ==================== TEAM CHECK ====================
 local function getPlayerTeam(player)
@@ -160,7 +188,6 @@ local function getClosestEnemy()
     
     local closest = nil
     local closestDist = 500
-    
     local mousePos = UserInputService:GetMouseLocation()
     
     for _, player in pairs(Players:GetPlayers()) do
@@ -171,12 +198,13 @@ local function getClosestEnemy()
                 if onScreen then
                     local dist = (Vector2.new(screenPos.X, screenPos.Y) - mousePos).Magnitude
                     
-                    -- FOV filter: only lock if inside the circle when FOV mode is on
+                    -- FOV filter (no continue)
+                    local inFov = true
                     if fovModeActive and dist > FOV_RADIUS then
-                        continue
+                        inFov = false
                     end
                     
-                    if dist < closestDist then
+                    if inFov and dist < closestDist then
                         closestDist = dist
                         closest = head
                     end
@@ -216,17 +244,27 @@ local function updateESP()
     end
 end
 
--- ==================== ГЛАВНЫЙ ЦИКЛ ====================
+-- ==================== MAIN LOOP ====================
 RunService.RenderStepped:Connect(function()
     pcall(function()
-        -- FOV circle update
+        -- FOV circle
         if fovModeActive then
             local mouse = UserInputService:GetMouseLocation()
-            fovCircle.Position = Vector2.new(mouse.X, mouse.Y)
-            fovCircle.Radius = FOV_RADIUS
-            fovCircle.Visible = true
+            if useDrawing and fovCircle then
+                fovCircle.Position = Vector2.new(mouse.X, mouse.Y)
+                fovCircle.Radius = FOV_RADIUS
+                fovCircle.Visible = true
+            elseif fovFrame then
+                fovFrame.Position = UDim2.new(0, mouse.X, 0, mouse.Y)
+                fovFrame.Size = UDim2.new(0, FOV_RADIUS * 2, 0, FOV_RADIUS * 2)
+                fovFrame.Visible = true
+            end
         else
-            fovCircle.Visible = false
+            if useDrawing and fovCircle then
+                fovCircle.Visible = false
+            elseif fovFrame then
+                fovFrame.Visible = false
+            end
         end
 
         if aimbotActive then
@@ -273,5 +311,5 @@ task.spawn(function()
     end
 end)
 
-print("[ShinaBratok] Arsenal God v2.1 загружен!")
+print("[ShinaBratok] Arsenal God v2.2 loaded!")
 print("[ShinaBratok] Aimbot + FOV Mode + ESP + Inf Ammo + No Recoil + Team Check + Wall Check")
